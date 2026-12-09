@@ -17,12 +17,13 @@ router = APIRouter()
 @router.post("/run")
 async def run_simulation(payload: SimulationRequest) -> StreamingResponse:
     state = CycleState(day_number=payload.day_number)
+    base_url = payload.llm_base_url.strip() if payload.llm_base_url else None
     model = payload.llm_model.strip() if payload.llm_model else None
     api_key = payload.llm_api_key.get_secret_value().strip() if payload.llm_api_key else None
 
     async def worker() -> None:
         try:
-            async with simulation_llm(model, api_key):
+            async with simulation_llm(model, api_key, base_url=base_url):
                 report = await run_orchestrator_cycle(state)
             await state.queue.put({"type": "report", "report": report})
         except APIStatusError as exc:

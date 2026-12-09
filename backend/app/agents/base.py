@@ -7,6 +7,7 @@ from typing import Any
 
 from openai import AsyncOpenAI
 
+from app.agents.provider import custom_provider_http_client
 from app.config import settings
 
 ToolHandler = Callable[[dict[str, Any]], Awaitable[Any]]
@@ -24,16 +25,25 @@ def get_openai_client() -> AsyncOpenAI:
 
 
 @asynccontextmanager
-async def simulation_llm(model: str | None, api_key: str | None) -> AsyncIterator[None]:
-    if not model and not api_key:
+async def simulation_llm(
+    model: str | None, api_key: str | None, *, base_url: str | None = None
+) -> AsyncIterator[None]:
+    if not model and not api_key and not base_url:
         yield
         return
 
-    client = (
-        AsyncOpenAI(api_key=api_key, base_url=settings.openai_base_url or None)
-        if api_key
-        else get_openai_client()
-    )
+    if base_url and not api_key:
+        raise ValueError("أدخل مفتاح API الخاص بمزود نموذج اللغة المحدد.")
+
+    if api_key:
+        http_client = await custom_provider_http_client(base_url) if base_url else None
+        client = AsyncOpenAI(
+            api_key=api_key,
+            base_url=base_url or settings.openai_base_url or None,
+            http_client=http_client,
+        )
+    else:
+        client = get_openai_client()
     token = _simulation_llm.set((client, model or settings.openai_model))
     try:
         yield

@@ -121,6 +121,7 @@ class ApiService {
 
   static Stream<AgentEvent> runSimulation(
     int dayNumber, {
+    String? llmBaseUrl,
     String? llmModel,
     String? llmApiKey,
   }) async* {
@@ -131,6 +132,7 @@ class ApiService {
         ..headers['Content-Type'] = 'application/json'
         ..body = jsonEncode({
           'day_number': dayNumber,
+          if (llmBaseUrl != null) 'llm_base_url': llmBaseUrl,
           if (llmModel != null) 'llm_model': llmModel,
           if (llmApiKey != null) 'llm_api_key': llmApiKey,
         });

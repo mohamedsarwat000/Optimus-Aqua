@@ -40,6 +40,7 @@ class Report(BaseModel):
 
 class SimulationRequest(BaseModel):
     day_number: int
+    llm_base_url: str | None = None
     llm_model: str | None = None
     llm_api_key: SecretStr | None = None
 

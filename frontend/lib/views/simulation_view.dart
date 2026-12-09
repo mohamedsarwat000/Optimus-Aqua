@@ -18,6 +18,7 @@ class _SimulationViewState extends State<SimulationView> {
   final List<AgentEvent> _events = [];
   ReportItem? _finalReport;
   String? _error;
+  String? _llmBaseUrl;
   String? _llmModel;
   String? _llmApiKey;
   int _cropRangeRequest = 0;
@@ -63,11 +64,33 @@ class _SimulationViewState extends State<SimulationView> {
     }
   }
 
+  bool _isValidUrl(String value, {bool httpsOnly = false}) {
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        (uri.scheme == 'https' || (!httpsOnly && uri.scheme == 'http')) &&
+        uri.host.isNotEmpty &&
+        !uri.authority.contains('@') &&
+        !uri.hasQuery &&
+        !uri.hasFragment &&
+        !RegExp(r'[\s\\]').hasMatch(value);
+  }
+
   Future<void> _editSettings() async {
     final formKey = GlobalKey<FormState>();
-    var backend = ApiService.backendOverride.value ?? '';
+    final savedBackend = ApiService.backendOverride.value ?? '';
+    final savedProvider = _llmBaseUrl ?? '';
+    var backend = savedBackend;
+    var provider = savedProvider;
     var model = _llmModel ?? '';
-    var apiKey = '';
+    var apiKey = _llmApiKey ?? '';
+    var keyEdited = false;
+
+    String withoutTrailingSlash(String url) => url.replaceFirst(RegExp(r'/+$'), '');
+    String keyForDestination() {
+      final sameDestination = withoutTrailingSlash(backend) == savedBackend &&
+          withoutTrailingSlash(provider) == savedProvider;
+      return keyEdited || sameDestination ? apiKey : '';
+    }
 
     final saved = await showDialog<bool>(
       context: context,
@@ -83,7 +106,7 @@ class _SimulationViewState extends State<SimulationView> {
               TextFormField(
                 initialValue: backend,
                 decoration: InputDecoration(
-                  labelText: 'عنوان الخادم',
+                  labelText: 'عنوان خادم Optimus Aqua',
                   hintText: ApiService.baseUrl,
                   helperText: 'اتركه فارغاً لاستخدام العنوان الافتراضي',
                 ),
@@ -91,20 +114,24 @@ class _SimulationViewState extends State<SimulationView> {
                 textDirection: TextDirection.ltr,
                 autocorrect: false,
                 onChanged: (value) => backend = value.trim(),
-                validator: (_) {
-                  if (backend.isEmpty) return null;
-                  final uri = Uri.tryParse(backend);
-                  if (uri == null ||
-                      (uri.scheme != 'https' && uri.scheme != 'http') ||
-                      uri.host.isEmpty ||
-                      uri.authority.contains('@') ||
-                      uri.hasQuery ||
-                      uri.hasFragment ||
-                      RegExp(r'[\s\\]').hasMatch(backend)) {
-                    return 'أدخل عنوان HTTP أو HTTPS صالحاً';
-                  }
-                  return null;
-                },
+                validator: (_) => backend.isEmpty || _isValidUrl(backend)
+                    ? null
+                    : 'أدخل عنوان HTTP أو HTTPS صالحاً',
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                initialValue: provider,
+                decoration: const InputDecoration(
+                  labelText: 'عنوان API لمزود الذكاء الاصطناعي',
+                  hintText: 'https://api.openai.com/v1',
+                ),
+                keyboardType: TextInputType.url,
+                textDirection: TextDirection.ltr,
+                autocorrect: false,
+                onChanged: (value) => provider = value.trim(),
+                validator: (_) => provider.isEmpty || _isValidUrl(provider, httpsOnly: true)
+                    ? null
+                    : 'أدخل عنوان HTTPS صالحاً لمزود النموذج',
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -116,16 +143,24 @@ class _SimulationViewState extends State<SimulationView> {
               ),
               const SizedBox(height: 12),
               TextFormField(
+                initialValue: apiKey,
                 decoration: const InputDecoration(labelText: 'مفتاح API للنموذج'),
                 obscureText: true,
                 autocorrect: false,
                 enableSuggestions: false,
                 textDirection: TextDirection.ltr,
-                onChanged: (value) => apiKey = value.trim(),
+                onChanged: (value) {
+                  apiKey = value.trim();
+                  keyEdited = true;
+                },
+                validator: (_) => provider.isNotEmpty && keyForDestination().isEmpty
+                    ? 'أدخل مفتاح API لهذا العنوان'
+                    : null,
               ),
               const SizedBox(height: 12),
               const Text(
-                'اترك اسم النموذج أو المفتاح فارغاً لاستخدام إعدادات الخادم. '
+                'اترك عنوان المزود واسم النموذج فارغين لاستخدام إعدادات الخادم. '
+                'يتطلب عنوان المزود المخصص مفتاحه الخاص. '
                 'تُحفظ هذه الإعدادات حتى إغلاق التطبيق. '
                 'يُرسل المفتاح عند بدء المحاكاة فقط. استخدم HTTPS مع خادم تثق به.',
               ),
@@ -149,11 +184,13 @@ class _SimulationViewState extends State<SimulationView> {
     if (!mounted || saved != true) return;
 
     final previousBackend = ApiService.baseUrl;
-    ApiService.setBackendOverride(backend.isEmpty ? null : backend.replaceFirst(RegExp(r'/+$'), ''));
+    ApiService.setBackendOverride(backend.isEmpty ? null : withoutTrailingSlash(backend));
     final backendChanged = ApiService.baseUrl != previousBackend;
     setState(() {
+      _llmBaseUrl = provider.isEmpty ? null : withoutTrailingSlash(provider);
       _llmModel = model.isEmpty ? null : model;
-      _llmApiKey = apiKey.isEmpty ? null : apiKey;
+      final key = keyForDestination();
+      _llmApiKey = key.isEmpty ? null : key;
       if (backendChanged) {
         _events.clear();
         _finalReport = null;
@@ -178,6 +215,7 @@ class _SimulationViewState extends State<SimulationView> {
     try {
       await for (final event in ApiService.runSimulation(
         _selectedDay,
+        llmBaseUrl: _llmBaseUrl,
         llmModel: _llmModel,
         llmApiKey: _llmApiKey,
       )) {
