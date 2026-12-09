@@ -36,7 +36,11 @@ async def simulation_llm(
         raise ValueError("أدخل مفتاح API الخاص بمزود نموذج اللغة المحدد.")
 
     if api_key:
-        http_client = await custom_provider_http_client(base_url) if base_url else None
+        http_client = (
+            await custom_provider_http_client(base_url, configured_base_url=settings.openai_base_url)
+            if base_url
+            else None
+        )
         client = AsyncOpenAI(
             api_key=api_key,
             base_url=base_url or settings.openai_base_url or None,

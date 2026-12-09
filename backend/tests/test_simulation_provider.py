@@ -57,6 +57,33 @@ class SimulationProviderTests(unittest.IsolatedAsyncioTestCase):
                     self.fail("A custom provider must receive its own API key")
             default_client.assert_not_called()
 
+    async def test_http_supports_public_and_configured_local_providers(self) -> None:
+        requests = []
+
+        def mock_provider(request: Request) -> Response:
+            requests.append(request)
+            return Response(200)
+
+        with patch.object(
+            provider,
+            "DefaultAsyncHttpxClient",
+            side_effect=lambda **options: AsyncClient(transport=MockTransport(mock_provider), **options),
+        ):
+            for url, address, port, configured_url in (
+                ("http://provider.test/v1", "8.8.8.8", 80, None),
+                ("http://localhost:11434/v1/", "127.0.0.1", 11434, "http://localhost:11434/v1"),
+            ):
+                with self.subTest(url=url), patch.object(
+                    asyncio.get_running_loop(), "getaddrinfo", return_value=[dns_record(address)],
+                ) as resolve:
+                    async with await provider.custom_provider_http_client(
+                        url, configured_base_url=configured_url
+                    ) as client:
+                        self.assertEqual((await client.get(url)).status_code, 200)
+                    self.assertEqual(resolve.call_args.args[1], port)
+                    self.assertEqual(requests[-1].url.host, address)
+                    self.assertNotIn("sni_hostname", requests[-1].extensions)
+
     async def test_custom_provider_does_not_follow_redirects(self) -> None:
         requests = []
 

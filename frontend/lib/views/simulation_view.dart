@@ -64,10 +64,10 @@ class _SimulationViewState extends State<SimulationView> {
     }
   }
 
-  bool _isValidUrl(String value, {bool httpsOnly = false}) {
+  bool _isValidUrl(String value) {
     final uri = Uri.tryParse(value);
     return uri != null &&
-        (uri.scheme == 'https' || (!httpsOnly && uri.scheme == 'http')) &&
+        (uri.scheme == 'https' || uri.scheme == 'http') &&
         uri.host.isNotEmpty &&
         !uri.authority.contains('@') &&
         !uri.hasQuery &&
@@ -129,9 +129,9 @@ class _SimulationViewState extends State<SimulationView> {
                 textDirection: TextDirection.ltr,
                 autocorrect: false,
                 onChanged: (value) => provider = value.trim(),
-                validator: (_) => provider.isEmpty || _isValidUrl(provider, httpsOnly: true)
+                validator: (_) => provider.isEmpty || _isValidUrl(provider)
                     ? null
-                    : 'أدخل عنوان HTTPS صالحاً لمزود النموذج',
+                    : 'أدخل عنوان HTTP أو HTTPS صالحاً لمزود النموذج',
               ),
               const SizedBox(height: 12),
               TextFormField(
