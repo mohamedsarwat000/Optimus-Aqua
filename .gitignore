@@ -1,0 +1,57 @@
+# Local files and editor metadata
+.DS_Store
+*.log
+*.swp
+
+# Python and backend state
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.*
+!.env.example
+/backend/farm.db
+/backend/farm.db-*
+
+# Flutter and Dart
+/frontend/**/doc/api/
+/frontend/**/ios/Flutter/.last_build_id
+/frontend/**/.dart_tool/
+/frontend/**/.flutter-plugins-dependencies
+/frontend/**/.pub-cache/
+/frontend/**/.pub/
+/frontend/build/
+/frontend/coverage/
+/frontend/**/.widget_preview/
+/frontend/**/app.*.symbols
+/frontend/**/app.*.map.json
+
+# Android build files and signing credentials
+/frontend/android/**/gradle-wrapper.jar
+/frontend/android/.gradle/
+/frontend/android/captures/
+/frontend/android/gradlew
+/frontend/android/gradlew.bat
+/frontend/android/local.properties
+/frontend/android/**/GeneratedPluginRegistrant.java
+/frontend/android/**/.cxx/
+/frontend/android/**/key.properties
+/frontend/android/**/*.keystore
+/frontend/android/**/*.jks
+/frontend/android/app/debug
+/frontend/android/app/profile
+/frontend/android/app/release
+
+# Frontend IDE and tool metadata
+/frontend/**/*.class
+/frontend/**/*.iml
+/frontend/**/*.ipr
+/frontend/**/*.iws
+/frontend/**/.idea/
+/frontend/**/.atom/
+/frontend/**/.build/
+/frontend/**/.buildlog
+/frontend/**/.history
+/frontend/**/.svn
+/frontend/**/.swiftpm/
+/frontend/**/migrate_working_dir/
