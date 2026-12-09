@@ -18,6 +18,9 @@ class _SimulationViewState extends State<SimulationView> {
   final List<AgentEvent> _events = [];
   ReportItem? _finalReport;
   String? _error;
+  String? _llmModel;
+  String? _llmApiKey;
+  int _cropRangeRequest = 0;
 
   @override
   void initState() {
@@ -26,6 +29,7 @@ class _SimulationViewState extends State<SimulationView> {
   }
 
   Future<void> _loadCropCycleRange() async {
+    final request = ++_cropRangeRequest;
     try {
       final results = await Future.wait([
         ApiService.getFields(),
@@ -45,7 +49,7 @@ class _SimulationViewState extends State<SimulationView> {
         }
       }
 
-      if (mounted) {
+      if (mounted && request == _cropRangeRequest) {
         setState(() {
           _maxCycleDays = maxDays;
           if (_selectedDay > _maxCycleDays) _selectedDay = _maxCycleDays;
@@ -59,6 +63,109 @@ class _SimulationViewState extends State<SimulationView> {
     }
   }
 
+  Future<void> _editSettings() async {
+    final formKey = GlobalKey<FormState>();
+    var backend = ApiService.backendOverride.value ?? '';
+    var model = _llmModel ?? '';
+    var apiKey = '';
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('إعدادات المحاكاة'),
+        scrollable: true,
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextFormField(
+                initialValue: backend,
+                decoration: InputDecoration(
+                  labelText: 'عنوان الخادم',
+                  hintText: ApiService.baseUrl,
+                  helperText: 'اتركه فارغاً لاستخدام العنوان الافتراضي',
+                ),
+                keyboardType: TextInputType.url,
+                textDirection: TextDirection.ltr,
+                autocorrect: false,
+                onChanged: (value) => backend = value.trim(),
+                validator: (_) {
+                  if (backend.isEmpty) return null;
+                  final uri = Uri.tryParse(backend);
+                  if (uri == null ||
+                      (uri.scheme != 'https' && uri.scheme != 'http') ||
+                      uri.host.isEmpty ||
+                      uri.authority.contains('@') ||
+                      uri.hasQuery ||
+                      uri.hasFragment ||
+                      RegExp(r'[\s\\]').hasMatch(backend)) {
+                    return 'أدخل عنوان HTTP أو HTTPS صالحاً';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                initialValue: model,
+                decoration: const InputDecoration(labelText: 'اسم نموذج اللغة'),
+                textDirection: TextDirection.ltr,
+                autocorrect: false,
+                onChanged: (value) => model = value.trim(),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                decoration: const InputDecoration(labelText: 'مفتاح API للنموذج'),
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                textDirection: TextDirection.ltr,
+                onChanged: (value) => apiKey = value.trim(),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'اترك اسم النموذج أو المفتاح فارغاً لاستخدام إعدادات الخادم. '
+                'تُحفظ هذه الإعدادات حتى إغلاق التطبيق. '
+                'يُرسل المفتاح عند بدء المحاكاة فقط. استخدم HTTPS مع خادم تثق به.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) Navigator.pop(dialogContext, true);
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || saved != true) return;
+
+    final previousBackend = ApiService.baseUrl;
+    ApiService.setBackendOverride(backend.isEmpty ? null : backend.replaceFirst(RegExp(r'/+$'), ''));
+    final backendChanged = ApiService.baseUrl != previousBackend;
+    setState(() {
+      _llmModel = model.isEmpty ? null : model;
+      _llmApiKey = apiKey.isEmpty ? null : apiKey;
+      if (backendChanged) {
+        _events.clear();
+        _finalReport = null;
+        _error = null;
+        _maxCycleDays = 30;
+        _selectedDay = _selectedDay.clamp(1, _maxCycleDays);
+        _cropRangeNote = 'دورة افتراضية (30 يوماً)';
+      }
+    });
+    if (backendChanged) await _loadCropCycleRange();
+  }
+
   Future<void> _startSimulation() async {
     // إعادة تعيين محادثة الوكلاء فقط عند بدء محاكاة جديدة
     setState(() {
@@ -69,7 +176,11 @@ class _SimulationViewState extends State<SimulationView> {
     });
 
     try {
-      await for (final event in ApiService.runSimulation(_selectedDay)) {
+      await for (final event in ApiService.runSimulation(
+        _selectedDay,
+        llmModel: _llmModel,
+        llmApiKey: _llmApiKey,
+      )) {
         if (!mounted) return;
         setState(() {
           if (event.type == 'agent_message') {
@@ -107,6 +218,11 @@ class _SimulationViewState extends State<SimulationView> {
                       Text('اليوم المختار: اليوم $_selectedDay',
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                       const Spacer(),
+                      IconButton(
+                        onPressed: _running ? null : _editSettings,
+                        icon: const Icon(Icons.settings, size: 20),
+                        tooltip: 'إعدادات المحاكاة',
+                      ),
                       IconButton(
                         onPressed: _running ? null : _loadCropCycleRange,
                         icon: const Icon(Icons.refresh, size: 20),

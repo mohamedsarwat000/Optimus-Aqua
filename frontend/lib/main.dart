@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'services/api_service.dart';
 import 'views/home_view.dart';
 import 'views/reports_view.dart';
 import 'views/simulation_view.dart';
@@ -39,12 +40,6 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _index = 0;
 
-  static const _pages = [
-    HomeView(),
-    ReportsView(),
-    SimulationView(),
-  ];
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -74,7 +69,18 @@ class _MainShellState extends State<MainShell> {
         ),
       ),
       // IndexedStack يحافظ على حالة الشاشات (مثل محادثة الوكلاء في المحاكاة) عند التنقل
-      body: IndexedStack(index: _index, children: _pages),
+      body: ValueListenableBuilder<String?>(
+        valueListenable: ApiService.backendOverride,
+        builder: (_, backend, simulation) => IndexedStack(
+          index: _index,
+          children: [
+            HomeView(key: ValueKey(('home', backend))),
+            ReportsView(key: ValueKey(('reports', backend))),
+            simulation!,
+          ],
+        ),
+        child: const SimulationView(),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),

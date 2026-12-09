@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 WaterSourceType = Literal["container", "pump"]
 RefillPeriod = Literal["day", "week", "month"]
@@ -40,6 +40,8 @@ class Report(BaseModel):
 
 class SimulationRequest(BaseModel):
     day_number: int
+    llm_model: str | None = None
+    llm_api_key: SecretStr | None = None
 
 
 class ChatRequest(BaseModel):

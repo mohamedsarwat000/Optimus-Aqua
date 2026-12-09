@@ -4,7 +4,9 @@ from collections.abc import AsyncIterator
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
+from openai import APIStatusError, OpenAIError
 
+from app.agents.base import simulation_llm
 from app.agents.orchestrator_agent import run_orchestrator_cycle
 from app.agents.state import CycleState
 from app.models import SimulationRequest
@@ -15,13 +17,23 @@ router = APIRouter()
 @router.post("/run")
 async def run_simulation(payload: SimulationRequest) -> StreamingResponse:
     state = CycleState(day_number=payload.day_number)
+    model = payload.llm_model.strip() if payload.llm_model else None
+    api_key = payload.llm_api_key.get_secret_value().strip() if payload.llm_api_key else None
 
     async def worker() -> None:
         try:
-            report = await run_orchestrator_cycle(state)
+            async with simulation_llm(model, api_key):
+                report = await run_orchestrator_cycle(state)
             await state.queue.put({"type": "report", "report": report})
+        except APIStatusError as exc:
+            await state.queue.put({"type": "error", "message": f"تعذر تشغيل النموذج ({exc.status_code})."})
+        except OpenAIError:
+            await state.queue.put({"type": "error", "message": "تعذر الاتصال بمزود نموذج اللغة."})
         except Exception as exc:
-            await state.queue.put({"type": "error", "message": str(exc)})
+            message = str(exc)
+            if api_key:
+                message = message.replace(api_key, "[محجوب]")
+            await state.queue.put({"type": "error", "message": message})
         finally:
             await state.queue.put(None)
 
