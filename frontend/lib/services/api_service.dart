@@ -109,11 +109,21 @@ class ApiService {
     return data.map((e) => ReportItem.fromJson(e)).toList();
   }
 
-  static Future<String> sendChat(String message, {int? dayNumber}) async {
+  static Future<String> sendChat(
+    String message, {
+    int? dayNumber,
+    String? image,
+    List<Map<String, String>> history = const [],
+  }) async {
     final res = await http.post(
       Uri.parse('$baseUrl/chat'),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'message': message, 'day_number': dayNumber}),
+      body: jsonEncode({
+        'message': message,
+        'day_number': dayNumber,
+        if (image != null) 'image': image,
+        if (history.isNotEmpty) 'history': history,
+      }),
     );
     _check(res);
     return (jsonDecode(res.body)['reply'] ?? '') as String;

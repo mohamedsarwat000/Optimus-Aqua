@@ -1,6 +1,9 @@
 from typing import Literal
 
+from typing import Literal
+
 from pydantic import BaseModel, SecretStr
+from pydantic import Field as PydanticField
 
 WaterSourceType = Literal["container", "pump"]
 RefillPeriod = Literal["day", "week", "month"]
@@ -36,6 +39,8 @@ class Report(BaseModel):
     water_plan_json: str = "{}"
     has_gap: bool = False
     created_at: str
+    calendar_date: str | None = None
+    next_day_instruction: str = ""
 
 
 class SimulationRequest(BaseModel):
@@ -45,6 +50,13 @@ class SimulationRequest(BaseModel):
     llm_api_key: SecretStr | None = None
 
 
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = PydanticField(max_length=12000)
+
+
 class ChatRequest(BaseModel):
-    message: str
+    message: str = PydanticField(max_length=12000)
     day_number: int | None = None
+    image: str | None = PydanticField(default=None, max_length=7_000_000)
+    history: list[ChatTurn] = PydanticField(default_factory=list, max_length=10)

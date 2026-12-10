@@ -5,10 +5,9 @@ from app.agents.state import CycleState
 from app.data.simulation_weather import get_simulated_day_data
 
 SYSTEM_PROMPT = (
-    "أنت وكيل البيانات المتغيرة لمزرعة ذكية. "
-    "استخدم أداتك لجلب بيانات الطقس والهواء والتربة لليوم الحالي. "
-    "أجب دائماً باللغة العربية وبقيم واضحة مع الوحدات (درجة الحرارة °م، الرطوبة %، "
-    "الرياح كم/س، ساعات الشمس، الأكسجين %، رطوبة التربة %، والأمطار ملم)."
+    "أنت تشرح طقس اليوم وحالة التربة للمزارع\n"
+    "اجلب بيانات يوم المحاكاة المحدد\n"
+    "اذكر الحرارة والرطوبة والرياح والشمس والأكسجين وماء التربة والمطر بكلمات سهلة\n"
 )
 
 TOOLS = [
@@ -43,6 +42,7 @@ async def run_variable_data_agent(state: CycleState, question: str) -> str:
 
     return await run_tool_agent(
         system_prompt=SYSTEM_PROMPT,
+        day_context=state.day_context,
         user_prompt=question,
         tools=TOOLS,
         tool_handlers={"get_daily_environment_data": get_daily_environment_data},

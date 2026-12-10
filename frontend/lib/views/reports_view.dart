@@ -103,7 +103,7 @@ class _ReportsViewState extends State<ReportsView> {
                                   ),
                                   title: Row(
                                     children: [
-                                      Text('تقرير اليوم ${r.dayNumber}',
+                                      Text('تقرير اليوم ${r.dayLabel}',
                                           style: const TextStyle(fontWeight: FontWeight.bold)),
                                       const SizedBox(width: 8),
                                       if (r.hasGap)
@@ -146,7 +146,7 @@ class _ReportDetailView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('تفاصيل تقرير اليوم ${report.dayNumber}')),
+      appBar: AppBar(title: Text('تفاصيل تقرير اليوم ${report.dayLabel}')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -159,7 +159,7 @@ class _ReportDetailView extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Text('اليوم ${report.dayNumber}',
+                      Text('اليوم ${report.dayLabel}',
                           style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
                       const Spacer(),
                       Text(report.createdAt, style: Theme.of(context).textTheme.bodySmall),
@@ -184,6 +184,11 @@ class _ReportDetailView extends StatelessWidget {
                   ),
                   const Divider(height: 24),
                   SelectableText(report.summary, style: const TextStyle(fontSize: 15, height: 1.6)),
+                  if (report.nextDayInstruction.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const Text('تعليمات الغد', style: TextStyle(fontWeight: FontWeight.bold)),
+                    SelectableText(report.nextDayInstruction),
+                  ],
                 ],
               ),
             ),

@@ -10,6 +10,13 @@ from openai import AsyncOpenAI
 from app.agents.provider import custom_provider_http_client
 from app.config import settings
 
+FARMER_STYLE = (
+    "اكتب بالعربية السهلة التي يعرفها المزارع "
+    "استعمل جملا قصيرة وكل فكرة في سطر "
+    "لا تستعمل الرموز الخاصة أو الوجوه أو الزخارف أو الجداول أو الرسوم "
+    "اكتب وحدات القياس بالكلمات"
+)
+
 ToolHandler = Callable[[dict[str, Any]], Awaitable[Any]]
 _simulation_llm: ContextVar[tuple[AsyncOpenAI, str] | None] = ContextVar(
     "simulation_llm", default=None
@@ -59,15 +66,18 @@ async def simulation_llm(
 
 async def run_tool_agent(
     system_prompt: str,
-    user_prompt: str,
+    user_prompt: str | list[dict[str, Any]],
     tools: list[dict[str, Any]],
     tool_handlers: dict[str, ToolHandler],
     max_rounds: int = 8,
+    history: list[dict[str, Any]] | None = None,
+    day_context: str = "",
 ) -> str:
     options = _simulation_llm.get()
     client, model = options or (get_openai_client(), settings.openai_model)
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": system_prompt},
+        {"role": "system", "content": f"{FARMER_STYLE}\n{day_context}\n{system_prompt}"},
+        *(history or []),
         {"role": "user", "content": user_prompt},
     ]
 

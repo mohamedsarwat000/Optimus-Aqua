@@ -49,6 +49,11 @@ async def init_db() -> None:
             await db.execute("ALTER TABLE farm ADD COLUMN container_refill_period TEXT NOT NULL DEFAULT 'day'")
         if "soil_type" not in cols:
             await db.execute("ALTER TABLE farm ADD COLUMN soil_type TEXT NOT NULL DEFAULT ''")
+        report_cols = {row[1] for row in await (await db.execute("PRAGMA table_info(reports)")).fetchall()}
+        if "calendar_date" not in report_cols:
+            await db.execute("ALTER TABLE reports ADD COLUMN calendar_date TEXT")
+        if "next_day_instruction" not in report_cols:
+            await db.execute("ALTER TABLE reports ADD COLUMN next_day_instruction TEXT NOT NULL DEFAULT ''")
         await db.execute("INSERT OR IGNORE INTO farm (id) VALUES (1)")
         await db.commit()
 

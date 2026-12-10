@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
@@ -24,6 +27,9 @@ class _HomeViewState extends State<HomeView> {
   final _chatCtrl = TextEditingController();
   final List<Map<String, String>> _chatMessages = [];
   bool _chatLoading = false;
+  String? _chatImage;
+  String? _chatImageName;
+  final List<Map<String, String>> _chatHistory = [];
 
   @override
   void initState() {
@@ -384,22 +390,70 @@ class _HomeViewState extends State<HomeView> {
     }
   }
 
+  Future<void> _pickChatImage() async {
+    try {
+      const types = XTypeGroup(
+        label: 'صور',
+        extensions: ['jpg', 'jpeg', 'png', 'webp'],
+        mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+        uniformTypeIdentifiers: ['public.jpeg', 'public.png', 'org.webmproject.webp'],
+      );
+      final file = await openFile(acceptedTypeGroups: [types]);
+      if (file == null || !mounted || _chatLoading) return;
+      if (await file.length() > 5 * 1024 * 1024) {
+        throw Exception('حجم الصورة أكبر من خمسة ميغابايت');
+      }
+      final mime = switch (file.name.split('.').last.toLowerCase()) {
+        'jpg' || 'jpeg' => 'image/jpeg',
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        _ => throw Exception('اختر صورة بصيغة جي بي إي جي أو بي إن جي أو ويب بي'),
+      };
+      final bytes = await file.readAsBytes();
+      if (!mounted || _chatLoading) return;
+      setState(() {
+        _chatImage = 'data:$mime;base64,${base64Encode(bytes)}';
+        _chatImageName = file.name;
+      });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    }
+  }
+
   Future<void> _sendChat() async {
     final text = _chatCtrl.text.trim();
-    if (text.isEmpty || _chatLoading) return;
+    final image = _chatImage;
+    if ((text.isEmpty && image == null) || _chatLoading) return;
+    final caption = [if (text.isNotEmpty) text, if (image != null) 'صورة مرفقة'].join('\n');
     setState(() {
       _chatExpanded = true;
-      _chatMessages.add({'sender': 'أنت', 'text': text});
+      _chatMessages.add({'sender': 'أنت', 'text': caption});
       _chatCtrl.clear();
       _chatLoading = true;
     });
     try {
-      final reply = await ApiService.sendChat(text);
-      setState(() => _chatMessages.add({'sender': 'المنسق الرئيسي', 'text': reply}));
-    } catch (e) {
-      setState(() => _chatMessages.add({'sender': 'خطأ', 'text': e.toString()}));
+      final reply = await ApiService.sendChat(text, image: image, history: _chatHistory);
+      if (!mounted) return;
+      setState(() {
+        _chatMessages.add({'sender': 'المنسق الرئيسي', 'text': reply});
+        _chatHistory.addAll([
+          {'role': 'user', 'content': caption},
+          {'role': 'assistant', 'content': reply},
+        ]);
+        if (_chatHistory.length > 10) _chatHistory.removeRange(0, _chatHistory.length - 10);
+        _chatImage = null;
+        _chatImageName = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _chatCtrl.text = text;
+        _chatMessages.add({'sender': 'خطأ', 'text': 'تعذر إرسال الرسالة حاول مرة أخرى'});
+      });
     } finally {
-      setState(() => _chatLoading = false);
+      if (mounted) setState(() => _chatLoading = false);
     }
   }
 
@@ -696,6 +750,14 @@ class _HomeViewState extends State<HomeView> {
                             },
                           ),
                   ),
+                  if (_chatImageName != null)
+                    InputChip(
+                      label: Text(_chatImageName!, overflow: TextOverflow.ellipsis),
+                      onDeleted: _chatLoading ? null : () => setState(() {
+                        _chatImage = null;
+                        _chatImageName = null;
+                      }),
+                    ),
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
@@ -704,6 +766,11 @@ class _HomeViewState extends State<HomeView> {
                     ),
                     child: Row(
                       children: [
+                        IconButton(
+                          onPressed: _chatLoading ? null : _pickChatImage,
+                          icon: const Icon(Icons.attach_file),
+                          tooltip: 'إرفاق صورة',
+                        ),
                         Expanded(
                           child: TextField(
                             controller: _chatCtrl,

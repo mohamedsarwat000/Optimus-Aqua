@@ -107,6 +107,10 @@ class ReportItem {
   final String waterPlanJson;
   final bool hasGap;
   final String createdAt;
+  final String? calendarDate;
+  final String nextDayInstruction;
+
+  String get dayLabel => calendarDate ?? dayNumber.toString();
 
   ReportItem({
     required this.id,
@@ -115,6 +119,8 @@ class ReportItem {
     required this.waterPlanJson,
     required this.hasGap,
     required this.createdAt,
+    this.calendarDate,
+    this.nextDayInstruction = '',
   });
 
   factory ReportItem.fromJson(Map<String, dynamic> json) => ReportItem(
@@ -124,6 +130,8 @@ class ReportItem {
         waterPlanJson: json['water_plan_json'] ?? '{}',
         hasGap: json['has_gap'] == true,
         createdAt: json['created_at'] ?? '',
+        calendarDate: json['calendar_date'] as String?,
+        nextDayInstruction: json['next_day_instruction'] ?? '',
       );
 }
 

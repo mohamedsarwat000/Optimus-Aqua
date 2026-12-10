@@ -6,9 +6,9 @@ from app.data.fao_crops import get_crop_fao
 from app.db import get_db
 
 SYSTEM_PROMPT = (
-    "أنت وكيل المزرعة والحقول. "
-    "استخدم أداتك لجلب إعدادات المزرعة وجميع الحقول وبيانات منظمة الفاو (FAO) للمحاصيل. "
-    "أجب دائماً باللغة العربية بوضوح مع ذكر المحصول والمساحة والاحتياج المائي لكل حقل."
+    "أنت تساعد المزارع في معرفة احتياج كل حقل من الماء\n"
+    "اجلب بيانات المزرعة والحقول والمحاصيل\n"
+    "اذكر اسم المحصول ومساحة الحقل وكمية الماء التي يحتاجها\n"
 )
 
 TOOLS = [
@@ -46,6 +46,7 @@ async def run_farm_field_agent(state: CycleState, question: str) -> str:
 
     return await run_tool_agent(
         system_prompt=SYSTEM_PROMPT,
+        day_context=state.day_context,
         user_prompt=question,
         tools=TOOLS,
         tool_handlers={"get_farm_and_fields": get_farm_and_fields},
