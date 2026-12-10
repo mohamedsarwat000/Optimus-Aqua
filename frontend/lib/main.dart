@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import 'services/api_service.dart';
 import 'views/home_view.dart';
 import 'views/reports_view.dart';
 import 'views/simulation_view.dart';
+import 'views/triage_view.dart';
 
 void main() {
   runApp(const OptimusAquaApp());
@@ -69,17 +69,9 @@ class _MainShellState extends State<MainShell> {
         ),
       ),
       // IndexedStack يحافظ على حالة الشاشات (مثل محادثة الوكلاء في المحاكاة) عند التنقل
-      body: ValueListenableBuilder<String?>(
-        valueListenable: ApiService.backendOverride,
-        builder: (_, backend, simulation) => IndexedStack(
-          index: _index,
-          children: [
-            HomeView(key: ValueKey(('home', backend))),
-            ReportsView(key: ValueKey(('reports', backend))),
-            simulation!,
-          ],
-        ),
-        child: const SimulationView(),
+      body: IndexedStack(
+        index: _index,
+        children: const [HomeView(), ReportsView(), SimulationView(), TriageView()],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
@@ -88,6 +80,7 @@ class _MainShellState extends State<MainShell> {
           NavigationDestination(icon: Icon(Icons.agriculture), label: 'المزرعة'),
           NavigationDestination(icon: Icon(Icons.description), label: 'التقارير'),
           NavigationDestination(icon: Icon(Icons.play_circle), label: 'المحاكاة'),
+          NavigationDestination(icon: Icon(Icons.compare_arrows), label: 'المقارنة'),
         ],
       ),
     );

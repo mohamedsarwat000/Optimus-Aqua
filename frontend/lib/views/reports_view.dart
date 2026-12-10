@@ -165,23 +165,23 @@ class _ReportDetailView extends StatelessWidget {
                       Text(report.createdAt, style: Theme.of(context).textTheme.bodySmall),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: report.hasGap
-                          ? Colors.red.withValues(alpha: 0.12)
-                          : Colors.green.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      report.hasGap ? 'تنبيه: يوجد عجز مائي في هذا اليوم' : 'الحالة: المياه متوفرة ولا يوجد عجز',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: report.hasGap ? Colors.red.shade700 : Colors.green.shade800,
+                  if (report.hasGap) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.red.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        'المياه المتاحة أقل من احتياج الحقول',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.red.shade700,
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                   const Divider(height: 24),
                   SelectableText(report.summary, style: const TextStyle(fontSize: 15, height: 1.6)),
                   if (report.nextDayInstruction.isNotEmpty) ...[

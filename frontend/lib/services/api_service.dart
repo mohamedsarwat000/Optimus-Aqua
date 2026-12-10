@@ -1,22 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/models.dart';
 
 class ApiService {
   static const String _definedUrl = String.fromEnvironment('API_URL');
-  static final _backendOverride = ValueNotifier<String?>(null);
-
-  static ValueListenable<String?> get backendOverride => _backendOverride;
-
-  static void setBackendOverride(String? url) => _backendOverride.value = url;
 
   static String get baseUrl {
-    final override = _backendOverride.value;
-    if (override != null) return override;
     if (_definedUrl.isNotEmpty) return _definedUrl;
     final host = Uri.base.host;
     if (host.isNotEmpty) return 'http://$host:8000';
@@ -129,12 +121,7 @@ class ApiService {
     return (jsonDecode(res.body)['reply'] ?? '') as String;
   }
 
-  static Stream<AgentEvent> runSimulation(
-    int dayNumber, {
-    String? llmBaseUrl,
-    String? llmModel,
-    String? llmApiKey,
-  }) async* {
+  static Stream<AgentEvent> runSimulation(int dayNumber) async* {
     final client = http.Client();
     try {
       final request = http.Request('POST', Uri.parse('$baseUrl/simulation/run'))
@@ -142,9 +129,6 @@ class ApiService {
         ..headers['Content-Type'] = 'application/json'
         ..body = jsonEncode({
           'day_number': dayNumber,
-          if (llmBaseUrl != null) 'llm_base_url': llmBaseUrl,
-          if (llmModel != null) 'llm_model': llmModel,
-          if (llmApiKey != null) 'llm_api_key': llmApiKey,
         });
 
       final response = await client.send(request);
@@ -184,6 +168,22 @@ class ApiService {
     final res = await http.get(uri);
     _check(res);
     return (jsonDecode(res.body)['display_name'] ?? '').toString();
+  }
+
+  static Future<List<TriageScenario>> getTriage({int? available}) async {
+    final uri = Uri.parse('$baseUrl/demo/triage').replace(
+      queryParameters: available == null ? null : {'available': '$available'},
+    );
+    final res = await http.get(uri);
+    _check(res);
+    final decoded = jsonDecode(res.body);
+    if (decoded is Map<String, dynamic>) {
+      return [TriageScenario.fromJson(decoded)];
+    }
+    if (decoded is List) {
+      return decoded.whereType<Map<String, dynamic>>().map(TriageScenario.fromJson).toList();
+    }
+    throw const FormatException('تعذر قراءة بيانات المقارنة.');
   }
 
   static void _check(http.Response res) {

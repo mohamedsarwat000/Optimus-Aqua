@@ -1,12 +1,11 @@
 from typing import Literal
 
-from typing import Literal
-
 from pydantic import BaseModel, SecretStr
 from pydantic import Field as PydanticField
 
 WaterSourceType = Literal["container", "pump"]
 RefillPeriod = Literal["day", "week", "month"]
+IrrigationMethod = Literal["drip", "sprinkler", "surface"]
 
 
 class Farm(BaseModel):
@@ -19,6 +18,8 @@ class Farm(BaseModel):
     daily_water_supply: float = 0
     container_current_level: float = 0
     container_refill_period: RefillPeriod = "day"
+    irrigation_method: IrrigationMethod | None = None
+    pump_available_hours: float | None = PydanticField(default=None, ge=0, le=24)
 
 
 class FieldCreate(BaseModel):

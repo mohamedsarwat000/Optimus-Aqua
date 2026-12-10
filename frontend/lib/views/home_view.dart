@@ -104,8 +104,11 @@ class _HomeViewState extends State<HomeView> {
     final specsCtrl = TextEditingController(text: farm.specs);
     final supplyCtrl = TextEditingController(text: farm.dailyWaterSupply.toString());
     final levelCtrl = TextEditingController(text: farm.containerCurrentLevel.toString());
+    final formKey = GlobalKey<FormState>();
+    var pumpHours = farm.pumpAvailableHours?.toString() ?? '';
     String waterType = farm.waterSourceType;
     String refillPeriod = farm.containerRefillPeriod;
+    String irrigationMethod = farm.irrigationMethod ?? '';
     const soilOptions = ['طينية', 'رملية', 'طميية', 'رملية طينية', 'جيرية', 'أخرى'];
     String soilType = soilOptions.contains(farm.soilType) ? farm.soilType : 'رملية طينية';
 
@@ -239,7 +242,15 @@ class _HomeViewState extends State<HomeView> {
                       DropdownMenuItem(value: 'container', child: Text('خزان مياه')),
                       DropdownMenuItem(value: 'pump', child: Text('مضخة / موتور مياه')),
                     ],
-                    onChanged: (v) => setDialogState(() => waterType = v ?? 'container'),
+                    onChanged: (v) {
+                      if (v == null || v == waterType) return;
+                      setDialogState(() {
+                        waterType = v;
+                        supplyCtrl.text = v == farm.waterSourceType
+                            ? farm.dailyWaterSupply.toString()
+                            : '';
+                      });
+                    },
                   ),
                   TextField(
                     controller: supplyCtrl,
@@ -250,6 +261,27 @@ class _HomeViewState extends State<HomeView> {
                           : 'معدل ضخ المضخة (لتر / ساعة)',
                     ),
                   ),
+                  if (waterType == 'pump')
+                    Form(
+                      key: formKey,
+                      child: TextFormField(
+                        initialValue: pumpHours,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(
+                          labelText: 'ساعات تشغيل المضخة المتاحة يومياً',
+                          helperText: 'اختياري. يتحدد المتاح بضرب الساعات في معدل الضخ.',
+                        ),
+                        onChanged: (value) => pumpHours = value.trim(),
+                        validator: (value) {
+                          final text = value?.trim() ?? '';
+                          if (text.isEmpty) return null;
+                          final hours = double.tryParse(text);
+                          return hours != null && hours.isFinite && hours >= 0 && hours <= 24
+                              ? null
+                              : 'اكتب عدد ساعات من 0 إلى 24.';
+                        },
+                      ),
+                    ),
                   if (waterType == 'container') ...[
                     TextField(
                       controller: levelCtrl,
@@ -268,6 +300,17 @@ class _HomeViewState extends State<HomeView> {
                       onChanged: (v) => setDialogState(() => refillPeriod = v ?? 'day'),
                     ),
                   ],
+                  DropdownButtonFormField<String>(
+                    initialValue: irrigationMethod,
+                    decoration: const InputDecoration(labelText: 'طريقة الري'),
+                    items: const [
+                      DropdownMenuItem(value: '', child: Text('غير محددة')),
+                      DropdownMenuItem(value: 'drip', child: Text('تنقيط')),
+                      DropdownMenuItem(value: 'sprinkler', child: Text('رش')),
+                      DropdownMenuItem(value: 'surface', child: Text('غمر')),
+                    ],
+                    onChanged: (value) => setDialogState(() => irrigationMethod = value ?? ''),
+                  ),
                   const SizedBox(height: 8),
                   TextField(
                     controller: specsCtrl,
@@ -279,7 +322,12 @@ class _HomeViewState extends State<HomeView> {
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+              FilledButton(
+                onPressed: () {
+                  if (formKey.currentState?.validate() != false) Navigator.pop(ctx, true);
+                },
+                child: const Text('حفظ'),
+              ),
             ],
           );
         },
@@ -298,6 +346,8 @@ class _HomeViewState extends State<HomeView> {
           dailyWaterSupply: double.tryParse(supplyCtrl.text) ?? 0,
           containerCurrentLevel: double.tryParse(levelCtrl.text) ?? 0,
           containerRefillPeriod: refillPeriod,
+          irrigationMethod: irrigationMethod.isEmpty ? null : irrigationMethod,
+          pumpAvailableHours: waterType == 'pump' ? double.tryParse(pumpHours) : null,
         ),
       );
       await _loadData();

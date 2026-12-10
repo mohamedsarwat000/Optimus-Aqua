@@ -16,7 +16,9 @@ CREATE TABLE IF NOT EXISTS farm (
     water_source_type TEXT NOT NULL DEFAULT 'container' CHECK (water_source_type IN ('container', 'pump')),
     daily_water_supply REAL NOT NULL DEFAULT 0,
     container_current_level REAL NOT NULL DEFAULT 0,
-    container_refill_period TEXT NOT NULL DEFAULT 'day' CHECK (container_refill_period IN ('day', 'week', 'month'))
+    container_refill_period TEXT NOT NULL DEFAULT 'day' CHECK (container_refill_period IN ('day', 'week', 'month')),
+    irrigation_method TEXT,
+    pump_available_hours REAL
 );
 
 CREATE TABLE IF NOT EXISTS fields (
@@ -35,6 +37,14 @@ CREATE TABLE IF NOT EXISTS reports (
     has_gap INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS farmer_chat_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    calendar_date TEXT NOT NULL,
+    simulation_day INTEGER,
+    message TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 """
 
 
@@ -49,6 +59,10 @@ async def init_db() -> None:
             await db.execute("ALTER TABLE farm ADD COLUMN container_refill_period TEXT NOT NULL DEFAULT 'day'")
         if "soil_type" not in cols:
             await db.execute("ALTER TABLE farm ADD COLUMN soil_type TEXT NOT NULL DEFAULT ''")
+        if "irrigation_method" not in cols:
+            await db.execute("ALTER TABLE farm ADD COLUMN irrigation_method TEXT")
+        if "pump_available_hours" not in cols:
+            await db.execute("ALTER TABLE farm ADD COLUMN pump_available_hours REAL")
         report_cols = {row[1] for row in await (await db.execute("PRAGMA table_info(reports)")).fetchall()}
         if "calendar_date" not in report_cols:
             await db.execute("ALTER TABLE reports ADD COLUMN calendar_date TEXT")

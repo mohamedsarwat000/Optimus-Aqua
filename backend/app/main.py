@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.db import init_db
-from app.routers import chat, crops, farm, fields, location, reports, simulation
+from app.routers import chat, crops, demo, farm, fields, location, reports, simulation
 
 
 @asynccontextmanager
@@ -30,6 +30,7 @@ app.include_router(reports.router, prefix="/reports", tags=["reports"])
 app.include_router(simulation.router, prefix="/simulation", tags=["simulation"])
 app.include_router(chat.router, prefix="/chat", tags=["chat"])
 app.include_router(location.router, prefix="/location", tags=["location"])
+app.include_router(demo.router, prefix="/demo", tags=["demo"])
 
 
 @app.get("/health")

@@ -11,7 +11,8 @@ async def get_farm() -> Farm:
     async with get_db() as db:
         cursor = await db.execute(
             "SELECT name, location, total_area, soil_type, specs, water_source_type, "
-            "daily_water_supply, container_current_level, container_refill_period "
+            "daily_water_supply, container_current_level, container_refill_period, "
+            "irrigation_method, pump_available_hours "
             "FROM farm WHERE id = 1"
         )
         row = await cursor.fetchone()
@@ -26,7 +27,8 @@ async def update_farm(payload: Farm) -> Farm:
             UPDATE farm
             SET name = ?, location = ?, total_area = ?, soil_type = ?, specs = ?,
                 water_source_type = ?, daily_water_supply = ?,
-                container_current_level = ?, container_refill_period = ?
+                container_current_level = ?, container_refill_period = ?,
+                irrigation_method = ?, pump_available_hours = ?
             WHERE id = 1
             """,
             (
@@ -39,6 +41,8 @@ async def update_farm(payload: Farm) -> Farm:
                 payload.daily_water_supply,
                 payload.container_current_level,
                 payload.container_refill_period,
+                payload.irrigation_method,
+                payload.pump_available_hours,
             ),
         )
         await db.commit()

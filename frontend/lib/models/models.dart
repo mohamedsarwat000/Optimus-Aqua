@@ -8,6 +8,8 @@ class Farm {
   final double dailyWaterSupply;
   final double containerCurrentLevel;
   final String containerRefillPeriod; // 'day', 'week', 'month'
+  final String? irrigationMethod;
+  final double? pumpAvailableHours;
 
   Farm({
     required this.name,
@@ -19,6 +21,8 @@ class Farm {
     required this.dailyWaterSupply,
     required this.containerCurrentLevel,
     required this.containerRefillPeriod,
+    this.irrigationMethod,
+    this.pumpAvailableHours,
   });
 
   factory Farm.fromJson(Map<String, dynamic> json) => Farm(
@@ -31,6 +35,8 @@ class Farm {
         dailyWaterSupply: (json['daily_water_supply'] ?? 0).toDouble(),
         containerCurrentLevel: (json['container_current_level'] ?? 0).toDouble(),
         containerRefillPeriod: json['container_refill_period'] ?? 'day',
+        irrigationMethod: json['irrigation_method'],
+        pumpAvailableHours: (json['pump_available_hours'] as num?)?.toDouble(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -43,6 +49,8 @@ class Farm {
         'daily_water_supply': dailyWaterSupply,
         'container_current_level': containerCurrentLevel,
         'container_refill_period': containerRefillPeriod,
+        'irrigation_method': irrigationMethod,
+        'pump_available_hours': pumpAvailableHours,
       };
 }
 
@@ -158,3 +166,95 @@ class AgentEvent {
         report: json['report'] != null ? ReportItem.fromJson(json['report']) : null,
       );
 }
+
+class TriageScenario {
+  final String label;
+  final int availableLiters;
+  final int caseNumber;
+  final int totalNeed;
+  final int totalMin;
+  final List<TriageField> fields;
+  final String summaryAr;
+
+  const TriageScenario({
+    required this.label,
+    required this.availableLiters,
+    required this.caseNumber,
+    required this.totalNeed,
+    required this.totalMin,
+    required this.fields,
+    required this.summaryAr,
+  });
+
+  factory TriageScenario.fromJson(Map<String, dynamic> json) {
+    final fields = json['fields'];
+    return TriageScenario(
+      label: _triageText(json['label']),
+      availableLiters: _triageNumber(json['available_liters']).toInt(),
+      caseNumber: _triageNumber(json['case']).toInt(),
+      totalNeed: _triageNumber(json['total_need']).toInt(),
+      totalMin: _triageNumber(json['total_min']).toInt(),
+      fields: fields is List
+          ? fields.whereType<Map<String, dynamic>>().map(TriageField.fromJson).toList()
+          : const [],
+      summaryAr: _triageText(json['summary_ar']),
+    );
+  }
+}
+
+class TriageField {
+  final int id;
+  final String name;
+  final int need;
+  final TriageResult normal;
+  final TriageResult smart;
+  final String reasonAr;
+
+  const TriageField({
+    required this.id,
+    required this.name,
+    required this.need,
+    required this.normal,
+    required this.smart,
+    required this.reasonAr,
+  });
+
+  factory TriageField.fromJson(Map<String, dynamic> json) => TriageField(
+        id: _triageNumber(json['id']).toInt(),
+        name: _triageText(json['name']),
+        need: _triageNumber(json['need']).toInt(),
+        normal: TriageResult.fromJson(_triageObject(json['normal'])),
+        smart: TriageResult.fromJson(_triageObject(json['smart'])),
+        reasonAr: _triageText(json['reason_ar']),
+      );
+}
+
+class TriageResult {
+  final int liters;
+  final double pct;
+  final bool belowMin;
+  final bool deferred;
+  final bool partial;
+
+  const TriageResult({
+    required this.liters,
+    required this.pct,
+    required this.belowMin,
+    required this.deferred,
+    required this.partial,
+  });
+
+  factory TriageResult.fromJson(Map<String, dynamic> json) => TriageResult(
+        liters: _triageNumber(json['liters']).toInt(),
+        pct: _triageNumber(json['pct']).toDouble(),
+        belowMin: json['below_min'] == true,
+        deferred: json['deferred'] == true,
+        partial: json['partial'] == true,
+      );
+}
+
+num _triageNumber(Object? value) => value is num && value.isFinite ? value : 0;
+
+String _triageText(Object? value) => value is String ? value : '';
+
+Map<String, dynamic> _triageObject(Object? value) => value is Map<String, dynamic> ? value : const {};
