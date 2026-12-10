@@ -1,8 +1,11 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+import os
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.db import init_db
 from app.routers import chat, crops, demo, farm, fields, location, reports, simulation
@@ -36,3 +39,8 @@ app.include_router(demo.router, prefix="/demo", tags=["demo"])
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+web_root = os.environ.get("FRONTEND_DIR")
+if web_root:
+    app.mount("/", StaticFiles(directory=Path(web_root), html=True), name="frontend")

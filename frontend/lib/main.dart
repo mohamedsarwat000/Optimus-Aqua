@@ -40,17 +40,17 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
-  int _historyRevision = 0;
+  int _resetRevision = 0;
   bool _resetting = false;
 
-  Future<void> _confirmResetHistory() async {
+  Future<void> _confirmResetFarm() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('بدء من جديد'),
         content: const Text(
-          'هنمسح كل التقارير القديمة ورسائل الشات المحفوظة. '
-          'إعدادات المزرعة والحقول هتفضل موجودة. المسح ما ينفعش ترجع فيه.',
+          'هنمسح إعدادات المزرعة وكل الحقول والتقارير ورسائل الشات المحفوظة. '
+          'المسح ما ينفعش ترجع فيه.',
         ),
         actions: [
           TextButton(
@@ -67,19 +67,19 @@ class _MainShellState extends State<MainShell> {
     if (!mounted || confirmed != true) return;
     setState(() => _resetting = true);
     try {
-      await ApiService.resetHistory();
+      await ApiService.resetFarm();
       if (!mounted) return;
       setState(() {
-        _historyRevision++;
-        _index = 2;
+        _resetRevision++;
+        _index = 0;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('السجل اتمسح. تقدر تبدأ محاكاة اليوم الأول.')),
+        const SnackBar(content: Text('بيانات المزرعة اتمسحت. افتح الإعدادات عشان تدخلها من جديد.')),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تعذر مسح السجل: $e')),
+        SnackBar(content: Text('تعذر مسح بيانات المزرعة: $e')),
       );
     } finally {
       if (mounted) setState(() => _resetting = false);
@@ -92,7 +92,7 @@ class _MainShellState extends State<MainShell> {
       appBar: AppBar(
         actions: [
           TextButton.icon(
-            onPressed: _resetting ? null : _confirmResetHistory,
+            onPressed: _resetting ? null : _confirmResetFarm,
             icon: const Icon(Icons.restart_alt),
             label: const Text('بدء من جديد'),
           ),
@@ -122,18 +122,21 @@ class _MainShellState extends State<MainShell> {
         ),
       ),
       // IndexedStack يحافظ على حالة الشاشات (مثل محادثة الوكلاء في المحاكاة) عند التنقل
-      body: IndexedStack(
-        index: _index,
-        children: [
-          HomeView(key: ValueKey(('home', _historyRevision))),
-          ReportsView(key: ValueKey(('reports', _historyRevision))),
-          SimulationView(key: ValueKey(('simulation', _historyRevision)), active: _index == 2),
-          const TriageView(),
-        ],
+      body: AbsorbPointer(
+        absorbing: _resetting,
+        child: IndexedStack(
+          index: _index,
+          children: [
+            HomeView(key: ValueKey(('home', _resetRevision))),
+            ReportsView(key: ValueKey(('reports', _resetRevision))),
+            SimulationView(key: ValueKey(('simulation', _resetRevision)), active: _index == 2),
+            const TriageView(),
+          ],
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: _resetting ? null : (i) => setState(() => _index = i),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.agriculture), label: 'المزرعة'),
           NavigationDestination(icon: Icon(Icons.description), label: 'التقارير'),

@@ -174,9 +174,9 @@ class ApiService {
     return (jsonDecode(res.body)['display_name'] ?? '').toString();
   }
 
-  static Future<void> resetHistory() async {
+  static Future<void> resetFarm() async {
     final res = await http.post(
-      Uri.parse('$baseUrl/simulation/reset'),
+      Uri.parse('$baseUrl/farm/reset'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'confirmed': true}),
     );

@@ -115,8 +115,12 @@ async def history_write(generation: int | None = None) -> AsyncIterator[aiosqlit
         await db.commit()
 
 
-async def reset_history() -> None:
+async def reset_history(*, include_farm: bool = False) -> None:
     async with history_write() as db:
         await db.execute("DELETE FROM reports")
         await db.execute("DELETE FROM farmer_chat_notes")
+        if include_farm:
+            await db.execute("DELETE FROM fields")
+            await db.execute("DELETE FROM farm WHERE id = 1")
+            await db.execute("INSERT INTO farm (id) VALUES (1)")
         await db.execute("UPDATE history_state SET generation = generation + 1 WHERE id = 1")

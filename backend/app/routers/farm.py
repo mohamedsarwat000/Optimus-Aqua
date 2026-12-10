@@ -1,9 +1,22 @@
-from fastapi import APIRouter
+from typing import Literal
 
-from app.db import get_db
+from fastapi import APIRouter, Response
+from pydantic import BaseModel
+
+from app.db import get_db, reset_history
 from app.models import Farm
 
 router = APIRouter()
+
+
+class ResetFarmRequest(BaseModel):
+    confirmed: Literal[True]
+
+
+@router.post("/reset", status_code=204)
+async def reset_farm(payload: ResetFarmRequest) -> Response:
+    await reset_history(include_farm=True)
+    return Response(status_code=204)
 
 
 @router.get("", response_model=Farm)
