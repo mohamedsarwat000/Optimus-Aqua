@@ -1,7 +1,7 @@
 import json
 
 from app.agents.base import run_tool_agent
-from app.agents.farm_field_agent import load_farm_and_fields
+from app.agents.farm_field_agent import IRRIGATION_RULES, load_farm_and_fields
 from app.agents.farmer_memory import read_farmer_notes
 from app.agents.state import CycleState, current_farm_date
 from app.data.simulation_weather import get_simulated_day_data
@@ -13,7 +13,12 @@ REVIEW_DAYS = 2
 SYSTEM_PROMPT = (
     "احسب كمية الماء التي يحتاجها كل حقل اليوم قبل تقييدها بالمياه المتاحة\n"
     "كل مليمتر من الماء فوق متر مربع يساوي لترا واحدا\n"
+    f"{IRRIGATION_RULES}"
     "راع المطر والحرارة ورطوبة التربة وطريقة الري المسجلة من البيانات المرفقة\n"
+    "استخدم تاريخ المحاكاة وعمر المحصول ومرحلة نموه التقديرية لكل حقل لتعديل الاحتياج المرجعي مع بيانات اليوم\n"
+    "لو المرحلة غير متاحة فلا تخترعها. لو الحقل قبل الزراعة أرجع صفر لري المحصول\n"
+    "راع ملاحظات المزرعة والحقل ورسائل المزارع وملاحظات الصور المرتبطة بالحقل واليوم، واذكر ما أثّر على القرار\n"
+    "مظهر النبات في صورة ملاحظة نوعية؛ لا تستخرج منها نسبة رطوبة أو كمية مياه من غير قياس\n"
     "قارن رطوبة التربة ومطر اليوم بالأيام السابقة قبل تحديد احتياج كل حقل\n"
     "استخدم خطط الأيام السابقة لمراجعة التوصيات والعجز السابق. الخطة لا تعني أن الري اتنفذ؛ لا تخصم كمية كانت مجرد توصية\n"
     "راع الملاحظات التي أبلغ فيها المزارع عن التنفيذ إذا ذكرت الحقل واليوم المقصود بوضوح. لا تحسب التنفيذ من الخطة أو من تاريخ تقويم غير مرتبط بالمحاكاة\n"
@@ -65,7 +70,7 @@ async def load_irrigation_history(day_number: int, field_ids: set[int]) -> list[
 
 
 async def run_water_supply_agent(state: CycleState, question: str) -> str:
-    inputs = await load_farm_and_fields()
+    inputs = await load_farm_and_fields(state.day_number)
     if state.variable_data is None:
         state.variable_data = get_simulated_day_data(state.day_number)
     inputs["environment"] = state.variable_data

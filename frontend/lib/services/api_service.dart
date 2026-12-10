@@ -50,6 +50,7 @@ class ApiService {
     required String cropType,
     required double area,
     required String specs,
+    String? plantingDate,
   }) async {
     final res = await http.post(
       Uri.parse('$baseUrl/fields'),
@@ -59,6 +60,7 @@ class ApiService {
         'crop_type': cropType,
         'area': area,
         'specs': specs,
+        'planting_date': plantingDate,
       }),
     );
     _check(res);
@@ -71,6 +73,7 @@ class ApiService {
     required String cropType,
     required double area,
     required String specs,
+    String? plantingDate,
   }) async {
     final res = await http.put(
       Uri.parse('$baseUrl/fields/$id'),
@@ -80,6 +83,7 @@ class ApiService {
         'crop_type': cropType,
         'area': area,
         'specs': specs,
+        'planting_date': plantingDate,
       }),
     );
     _check(res);
@@ -168,6 +172,15 @@ class ApiService {
     final res = await http.get(uri);
     _check(res);
     return (jsonDecode(res.body)['display_name'] ?? '').toString();
+  }
+
+  static Future<void> resetHistory() async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/simulation/reset'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'confirmed': true}),
+    );
+    _check(res);
   }
 
   static Future<List<TriageScenario>> getTriage({int? available}) async {

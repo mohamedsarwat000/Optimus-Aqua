@@ -29,11 +29,11 @@ class _ReportsViewState extends State<ReportsView> {
     });
     try {
       final list = await ApiService.getReports(dayNumber: _selectedDay);
-      setState(() => _reports = list);
+      if (mounted) setState(() => _reports = list);
     } catch (e) {
-      setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = e.toString());
     } finally {
-      setState(() => _loading = false);
+      if (mounted) setState(() => _loading = false);
     }
   }
 

@@ -1,21 +1,22 @@
 from datetime import date
 from typing import Any
 
-from app.db import get_db
+from app.db import get_db, history_write
 
 PAGE_SIZE = 8
 
 
-async def remember_farmer_message(message: str, today: date, simulation_day: int | None) -> None:
+async def remember_farmer_message(
+    message: str, today: date, simulation_day: int | None, *, generation: int | None = None
+) -> None:
     text = message.strip()
     if not text:
         return
-    async with get_db() as db:
+    async with history_write(generation) as db:
         await db.execute(
             "INSERT INTO farmer_chat_notes (calendar_date, simulation_day, message) VALUES (?, ?, ?)",
             (today.isoformat(), simulation_day, text),
         )
-        await db.commit()
 
 
 def archive_tool(name: str, description: str) -> dict[str, Any]:

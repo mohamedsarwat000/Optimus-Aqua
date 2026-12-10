@@ -4,6 +4,7 @@ import binascii
 from fastapi import APIRouter, HTTPException
 
 from app.agents.orchestrator_agent import chat_with_orchestrator_agent
+from app.db import HistoryResetError
 from app.models import ChatRequest
 
 router = APIRouter()
@@ -28,8 +29,11 @@ async def chat_with_orchestrator(payload: ChatRequest) -> dict[str, str]:
             or (mime == "data:image/webp" and image[8:12] != b"WEBP")
         ):
             raise HTTPException(422, "أرفق صورة صالحة بحجم لا يزيد عن خمسة ميغابايت")
-    reply = await chat_with_orchestrator_agent(
-        payload.message, payload.day_number, image=payload.image,
-        history=[turn.model_dump() for turn in payload.history],
-    )
+    try:
+        reply = await chat_with_orchestrator_agent(
+            payload.message, payload.day_number, image=payload.image,
+            history=[turn.model_dump() for turn in payload.history],
+        )
+    except HistoryResetError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"reply": reply}

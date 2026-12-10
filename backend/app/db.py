@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS fields (
     name TEXT NOT NULL,
     crop_type TEXT NOT NULL,
     area REAL NOT NULL,
-    specs TEXT NOT NULL DEFAULT ''
+    specs TEXT NOT NULL DEFAULT '',
+    planting_date TEXT
 );
 
 CREATE TABLE IF NOT EXISTS reports (
@@ -45,6 +46,12 @@ CREATE TABLE IF NOT EXISTS farmer_chat_notes (
     message TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS history_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    generation INTEGER NOT NULL DEFAULT 0
+);
+INSERT OR IGNORE INTO history_state (id) VALUES (1);
 """
 
 
@@ -63,6 +70,9 @@ async def init_db() -> None:
             await db.execute("ALTER TABLE farm ADD COLUMN irrigation_method TEXT")
         if "pump_available_hours" not in cols:
             await db.execute("ALTER TABLE farm ADD COLUMN pump_available_hours REAL")
+        field_cols = {row[1] for row in await (await db.execute("PRAGMA table_info(fields)")).fetchall()}
+        if "planting_date" not in field_cols:
+            await db.execute("ALTER TABLE fields ADD COLUMN planting_date TEXT")
         report_cols = {row[1] for row in await (await db.execute("PRAGMA table_info(reports)")).fetchall()}
         if "calendar_date" not in report_cols:
             await db.execute("ALTER TABLE reports ADD COLUMN calendar_date TEXT")
@@ -77,3 +87,36 @@ async def get_db() -> AsyncIterator[aiosqlite.Connection]:
     async with aiosqlite.connect(settings.database_path) as db:
         db.row_factory = aiosqlite.Row
         yield db
+
+
+class HistoryResetError(RuntimeError):
+    def __init__(self) -> None:
+        super().__init__("تم بدء سجل جديد. جرّب العملية تاني.")
+
+
+async def _history_generation(db: aiosqlite.Connection) -> int:
+    row = await (await db.execute("SELECT generation FROM history_state WHERE id = 1")).fetchone()
+    return row[0]
+
+
+async def get_history_generation() -> int:
+    async with get_db() as db:
+        return await _history_generation(db)
+
+
+@asynccontextmanager
+async def history_write(generation: int | None = None) -> AsyncIterator[aiosqlite.Connection]:
+    """Reject writes from work that started before the most recent reset."""
+    async with get_db() as db:
+        await db.execute("BEGIN IMMEDIATE")
+        if generation is not None and generation != await _history_generation(db):
+            raise HistoryResetError()
+        yield db
+        await db.commit()
+
+
+async def reset_history() -> None:
+    async with history_write() as db:
+        await db.execute("DELETE FROM reports")
+        await db.execute("DELETE FROM farmer_chat_notes")
+        await db.execute("UPDATE history_state SET generation = generation + 1 WHERE id = 1")

@@ -17,6 +17,7 @@ class CycleState:
     variable_data: dict[str, Any] | None = None
     saved_report: dict[str, Any] | None = None
     queue: asyncio.Queue[dict[str, Any] | None] = field(default_factory=asyncio.Queue)
+    history_generation: int | None = None
 
     @property
     def day_context(self) -> str:

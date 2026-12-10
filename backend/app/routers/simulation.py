@@ -1,22 +1,35 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
+from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from fastapi.responses import StreamingResponse
 from openai import APIStatusError, OpenAIError
+from pydantic import BaseModel
 
 from app.agents.base import simulation_llm
 from app.agents.orchestrator_agent import run_orchestrator_cycle
 from app.agents.state import CycleState
+from app.db import get_history_generation, reset_history
 from app.models import SimulationRequest
 
 router = APIRouter()
 
 
+class ResetHistoryRequest(BaseModel):
+    confirmed: Literal[True]
+
+
+@router.post("/reset", status_code=204)
+async def reset_simulation_history(payload: ResetHistoryRequest) -> Response:
+    await reset_history()
+    return Response(status_code=204)
+
+
 @router.post("/run")
 async def run_simulation(payload: SimulationRequest) -> StreamingResponse:
-    state = CycleState(day_number=payload.day_number)
+    state = CycleState(day_number=payload.day_number, history_generation=await get_history_generation())
     base_url = payload.llm_base_url.strip() if payload.llm_base_url else None
     model = payload.llm_model.strip() if payload.llm_model else None
     api_key = payload.llm_api_key.get_secret_value().strip() if payload.llm_api_key else None

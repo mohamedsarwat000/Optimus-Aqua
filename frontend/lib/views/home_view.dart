@@ -44,6 +44,7 @@ class _HomeViewState extends State<HomeView> {
   }
 
   Future<void> _loadData() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -54,15 +55,16 @@ class _HomeViewState extends State<HomeView> {
         ApiService.getFields(),
         ApiService.getCrops(),
       ]);
+      if (!mounted) return;
       setState(() {
         _farm = results[0] as Farm;
         _fields = results[1] as List<FieldItem>;
         _crops = results[2] as List<CropInfo>;
       });
     } catch (e) {
-      setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = e.toString());
     } finally {
-      setState(() => _loading = false);
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -82,6 +84,74 @@ class _HomeViewState extends State<HomeView> {
       default:
         return 'يومياً';
     }
+  }
+
+  Future<double?> _estimatePumpFlow() {
+    var horsepower = '20';
+    var head = '';
+    var efficiency = '95';
+    return showDialog<double>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final power = double.tryParse(horsepower);
+          final lift = double.tryParse(head);
+          final percent = double.tryParse(efficiency);
+          final valid = power != null && power.isFinite && power > 0 &&
+              lift != null && lift.isFinite && lift > 0 &&
+              percent != null && percent.isFinite && percent > 0 && percent <= 100;
+          final estimate = valid ? power * 745.7 * (percent / 100) / (9.81 * lift) * 3600 : null;
+          final flow = estimate != null && estimate.isFinite ? estimate : null;
+
+          return AlertDialog(
+            title: const Text('تقدير معدل الضخ للديمو'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextFormField(
+                    initialValue: horsepower,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'قدرة المضخة (حصان)'),
+                    onChanged: (value) => setDialogState(() => horsepower = value),
+                  ),
+                  TextFormField(
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'ارتفاع الضخ الكلي المفترض (متر)',
+                      hintText: 'مثال للديمو: 165',
+                    ),
+                    onChanged: (value) => setDialogState(() => head = value),
+                  ),
+                  const Text('اكتب ارتفاع الضخ مع الضغط وفواقد المواسير. عمق مدخل السحب لوحده ما يحددوش.'),
+                  TextFormField(
+                    initialValue: efficiency,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'الكفاءة المفترضة (%)'),
+                    onChanged: (value) => setDialogState(() => efficiency = value),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('ده تقدير تجريبي. استخدم معدل الضخ المقاس للري الفعلي.'),
+                  if (flow != null)
+                    Text(
+                      '${(flow / 60).toStringAsFixed(1)} لتر/دقيقة، ${flow.toStringAsFixed(0)} لتر/ساعة',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('إلغاء')),
+              FilledButton(
+                onPressed: flow == null ? null : () => Navigator.of(context).pop(flow),
+                child: const Text('استخدم التقدير'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _openFarmDialog() async {
@@ -262,6 +332,15 @@ class _HomeViewState extends State<HomeView> {
                     ),
                   ),
                   if (waterType == 'pump')
+                    TextButton(
+                      onPressed: () async {
+                        final estimatedFlow = await _estimatePumpFlow();
+                        if (!ctx.mounted || estimatedFlow == null) return;
+                        supplyCtrl.text = estimatedFlow.toStringAsFixed(0);
+                      },
+                      child: const Text('تقدير معدل الضخ للديمو'),
+                    ),
+                  if (waterType == 'pump')
                     Form(
                       key: formKey,
                       child: TextFormField(
@@ -360,6 +439,7 @@ class _HomeViewState extends State<HomeView> {
     final areaCtrl = TextEditingController(text: existing?.area.toString() ?? '');
     final specsCtrl = TextEditingController(text: existing?.specs ?? '');
     String selectedCrop = existing?.cropType ?? _crops.first.key;
+    String? plantingDate = existing?.plantingDate;
 
     final saved = await showDialog<bool>(
       context: context,
@@ -385,6 +465,33 @@ class _HomeViewState extends State<HomeView> {
                     decoration: const InputDecoration(labelText: 'نوع المحصول'),
                     items: _crops.map((c) => DropdownMenuItem(value: c.key, child: Text(c.name))).toList(),
                     onChanged: (v) => setDialogState(() => selectedCrop = v ?? _crops.first.key),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.calendar_today),
+                          label: Text('تاريخ الزراعة: ${plantingDate ?? 'اختياري'}'),
+                          onPressed: () async {
+                            final initial = DateTime.tryParse(plantingDate ?? '') ?? DateTime.now();
+                            final selected = await showDatePicker(
+                              context: ctx,
+                              initialDate: initial,
+                              firstDate: DateTime(initial.year < 1900 ? initial.year : 1900),
+                              lastDate: DateTime(initial.year > 2100 ? initial.year : 2100, 12, 31),
+                            );
+                            if (!ctx.mounted || selected == null) return;
+                            setDialogState(() => plantingDate = selected.toIso8601String().split('T').first);
+                          },
+                        ),
+                      ),
+                      if (plantingDate != null)
+                        IconButton(
+                          tooltip: 'مسح تاريخ الزراعة',
+                          onPressed: () => setDialogState(() => plantingDate = null),
+                          icon: const Icon(Icons.clear),
+                        ),
+                    ],
                   ),
                   if (cropInfo != null) ...[
                     const SizedBox(height: 10),
@@ -432,9 +539,13 @@ class _HomeViewState extends State<HomeView> {
       final area = double.tryParse(areaCtrl.text) ?? 0;
       final specs = specsCtrl.text.trim();
       if (existing == null) {
-        await ApiService.createField(name: name, cropType: selectedCrop, area: area, specs: specs);
+        await ApiService.createField(
+          name: name, cropType: selectedCrop, area: area, specs: specs, plantingDate: plantingDate,
+        );
       } else {
-        await ApiService.updateField(id: existing.id, name: name, cropType: selectedCrop, area: area, specs: specs);
+        await ApiService.updateField(
+          id: existing.id, name: name, cropType: selectedCrop, area: area, specs: specs, plantingDate: plantingDate,
+        );
       }
       await _loadData();
     }

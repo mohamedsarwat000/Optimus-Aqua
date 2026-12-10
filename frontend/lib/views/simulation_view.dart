@@ -4,7 +4,9 @@ import '../models/models.dart';
 import '../services/api_service.dart';
 
 class SimulationView extends StatefulWidget {
-  const SimulationView({super.key});
+  const SimulationView({super.key, this.active = true});
+
+  final bool active;
 
   @override
   State<SimulationView> createState() => _SimulationViewState();
@@ -26,6 +28,12 @@ class _SimulationViewState extends State<SimulationView> {
     _loadCropCycleRange();
   }
 
+  @override
+  void didUpdateWidget(covariant SimulationView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active && !_running) _loadCropCycleRange();
+  }
+
   Future<void> _loadCropCycleRange() async {
     final request = ++_cropRangeRequest;
     try {
@@ -36,13 +44,24 @@ class _SimulationViewState extends State<SimulationView> {
       final fields = results[0] as List<FieldItem>;
       final crops = results[1] as List<CropInfo>;
       final cropMap = {for (final c in crops) c.key: c};
+      final plantingDates = {
+        for (final field in fields)
+          if (field.plantingDate != null) field.id: DateTime.tryParse('${field.plantingDate}T00:00:00Z'),
+      };
+      DateTime? start;
+      for (final date in plantingDates.values.whereType<DateTime>()) {
+        if (start == null || date.isBefore(start)) start = date;
+      }
 
       int maxDays = 30;
       final names = <String>[];
       for (final f in fields) {
         final info = cropMap[f.cropType];
         if (info != null) {
-          if (info.cycleDays > maxDays) maxDays = info.cycleDays;
+          final planted = plantingDates[f.id];
+          final offset = planted != null && start != null ? planted.difference(start).inDays : 0;
+          final endDay = offset + info.cycleDays;
+          if (endDay > maxDays) maxDays = endDay;
           if (!names.contains(info.name)) names.add(info.name);
         }
       }
@@ -51,9 +70,12 @@ class _SimulationViewState extends State<SimulationView> {
         setState(() {
           _maxCycleDays = maxDays;
           if (_selectedDay > _maxCycleDays) _selectedDay = _maxCycleDays;
-          _cropRangeNote = names.isEmpty
+          final cycleNote = names.isEmpty
               ? 'دورة افتراضية (1 إلى 30 يوماً)'
               : 'نطاق دورة المحاصيل المختارة (${names.join("، ")}): 1 إلى $maxDays يوماً';
+          _cropRangeNote = start == null
+              ? cycleNote
+              : '$cycleNote\nاليوم الأول يبدأ من أقدم تاريخ زراعة: ${start.toIso8601String().split('T').first}';
         });
       }
     } catch (_) {

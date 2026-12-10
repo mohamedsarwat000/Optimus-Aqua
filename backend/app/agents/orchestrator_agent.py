@@ -17,7 +17,13 @@ from app.agents.allocation import (
     smart_triage,
 )
 from app.agents.base import run_tool_agent
-from app.agents.farm_field_agent import farm_irrigation_context, run_farm_field_agent
+from app.agents.farm_field_agent import (
+    IRRIGATION_RULES,
+    farm_irrigation_context,
+    field_irrigation_context,
+    run_farm_field_agent,
+    simulation_field_growth,
+)
 from app.agents.farmer_memory import (
     FARMER_NOTES_TOOL,
     REPORT_ARCHIVE_TOOL,
@@ -28,10 +34,11 @@ from app.agents.farmer_memory import (
 from app.agents.state import CycleState, current_farm_date
 from app.agents.variable_data_agent import run_variable_data_agent
 from app.agents.water_supply_agent import HISTORY_DAYS, REVIEW_DAYS, load_irrigation_history, run_water_supply_agent
-from app.db import get_db
+from app.db import get_db, get_history_generation, history_write
 
 ORCHESTRATOR_PROMPT = (
     "أنت تنظم الري اليومي للمزرعة\n"
+    f"{IRRIGATION_RULES}"
     "راجع أرشيف التقارير وملاحظات المزارع. ابحث عن أي تاريخ أو حقل مهم في الصفحات الأقدم\n"
     "مرر لِوكيل إمداد المياه ما يفيد الحساب من التواريخ والحقول والكميات المسجلة\n"
     "فرّق بين ما أبلغ المزارع أنه نفذه وما اقترحته التقارير. احسم التعارض بالأحدث المرتبط بنفس الحقل واليوم\n"
@@ -84,7 +91,9 @@ def irrigation_recommendation(
         liters = allocations[need.field_id]
         name = fields[need.field_id]
         minutes = round(liters * 60 / flow) if liters and flow else None
-        review_in = (need.review_in_days or 1) if need.liters == 0 else None
+        age = metadata.get(need.field_id, {}).get("crop_age_days")
+        before_planting = age is not None and age < 0
+        review_in = (-age if before_planting else need.review_in_days or 1) if need.liters == 0 else None
         review_day = day_number + review_in if review_in is not None else None
         plan.append({"field_id": need.field_id, "field": name, "needed_liters": need.liters,
                      "irrigate_liters": liters, "pump_minutes": minutes, "review_day": review_day})
@@ -93,6 +102,8 @@ def irrigation_recommendation(
             amount = f"{cubic_meters} م³" if liters >= 1000 else f"{liters} لتر"
             duration = f" (حوالي {minutes} دقيقة بالمضخة)" if minutes else ""
             actions.append(f"{name}: افتح الري لـ {amount}{duration}.")
+        elif before_planting:
+            actions.append(f"{name}: لسه قبل الزراعة. راجع الري في اليوم {review_day}.")
         elif need.liters == 0:
             when = "بكرة" if review_in == 1 else f"في اليوم {review_day}"
             actions.append(f"{name}: ما تفتحش الري النهارده. راجع الرطوبة {when}.")
@@ -237,13 +248,23 @@ async def _saved_water_debt(
 
 
 async def run_orchestrator_cycle(state: CycleState) -> dict[str, Any]:
+    generation = state.history_generation
+    if generation is None:
+        generation = await get_history_generation()
     await state.emit("المنسق الرئيسي", "النظام", f"بدء دورة المحاكاة لليوم {state.day_number}.")
     async with get_db() as db:
         farm_row = await (await db.execute("SELECT * FROM farm WHERE id = 1")).fetchone()
-        field_rows = await (await db.execute("SELECT id, name, crop_type, area FROM fields ORDER BY id")).fetchall()
+        field_rows = await (
+            await db.execute("SELECT id, name, crop_type, area, planting_date FROM fields ORDER BY id")
+        ).fetchall()
     farm = farm_irrigation_context(dict(farm_row)) if farm_row else {}
     fields = {row["id"]: row["name"] for row in field_rows}
-    field_meta = {row["id"]: {"crop_type": row["crop_type"], "area": row["area"]} for row in field_rows}
+    growth = simulation_field_growth([dict(row) for row in field_rows], state.day_number)
+    field_meta = {
+        row["id"]: field_irrigation_context({"crop_type": row["crop_type"], "area": row["area"]}, farm)
+        | growth["field_growth"][row["id"]]
+        for row in field_rows
+    }
     water_analysis: str | None = None
 
     today = current_farm_date()
@@ -292,12 +313,11 @@ async def run_orchestrator_cycle(state: CycleState) -> dict[str, Any]:
         return {"answer": water_analysis}
 
     async def store_report(summary: str, water_plan_json: str, has_gap: bool) -> dict[str, Any]:
-        async with get_db() as db:
+        async with history_write(generation) as db:
             cursor = await db.execute(
                 "INSERT INTO reports (day_number, summary, water_plan_json, has_gap) VALUES (?, ?, ?, ?)",
                 (state.day_number, summary, water_plan_json, int(has_gap)),
             )
-            await db.commit()
             row = await (
                 await db.execute(
                     "SELECT id, day_number, summary, water_plan_json, has_gap, created_at "
@@ -323,6 +343,9 @@ async def run_orchestrator_cycle(state: CycleState) -> dict[str, Any]:
             return {"error": "أرسل قائمة الحقول بمعرّف كل حقل واحتياجه باللتر."}
         if len(needs) != len(fields) or {need.field_id for need in needs} != fields.keys():
             return {"error": "أرسل الاحتياج لكل الحقول مرة واحدة.", "fields": fields}
+        for need in needs:
+            if field_meta[need.field_id]["estimated_growth_stage"] == "قبل الزراعة":
+                need.liters = 0
         available = farm.get("available_water_liters")
         today_has_gap = available is not None and sum(need.liters for need in needs) > max(0, available)
         debt_by_id, shortage_days = await _saved_water_debt(
@@ -346,6 +369,9 @@ async def run_orchestrator_cycle(state: CycleState) -> dict[str, Any]:
 
     context = {
         "الحقول": fields,
+        "تاريخ المحاكاة": growth["simulation_date"],
+        "بيانات الري لكل حقل": field_meta,
+        "عمر ومرحلة نمو الحقول": growth["field_growth"],
         "تعليمات المزارع لليوم": await instructions_for_date(today, state.day_number),
         "أحدث التقارير": await get_report_archive({}),
         "أحدث رسائل المزارع": await get_farmer_notes({}),
@@ -391,6 +417,7 @@ async def chat_with_orchestrator_agent(
     image: str | None = None,
     history: list[dict[str, Any]] | None = None,
 ) -> str:
+    generation = await get_history_generation()
     today = current_farm_date()
     report_day = today.day if day_number is None else day_number
     day_context = (
@@ -408,31 +435,32 @@ async def chat_with_orchestrator_agent(
         return await read_farmer_notes(today, day_number, args)
 
     previous_notes = await get_farmer_notes({})
-    await remember_farmer_message(message, today, day_number)
+    await remember_farmer_message(message, today, day_number, generation=generation)
 
     async def save_report(args: dict[str, Any]) -> dict[str, Any]:
         summary = str(args.get("summary") or "").strip()
         instruction = str(args.get("next_day_instruction") or "").strip()
         if not summary:
             return {"error": "اكتب نص التقرير قبل الحفظ"}
-        async with get_db() as db:
+        async with history_write(generation) as db:
             cursor = await db.execute(
                 "INSERT INTO reports (day_number, calendar_date, summary, next_day_instruction) "
                 "VALUES (?, ?, ?, ?)",
                 (report_day, today.isoformat() if day_number is None else None, summary, instruction),
             )
-            await db.commit()
             return {"id": cursor.lastrowid, "message": "تم حفظ التقرير"}
 
+    farm = farm_irrigation_context(dict(farm_row)) if farm_row else {}
     context = {
-        "المزرعة": farm_irrigation_context(dict(farm_row)) if farm_row else {},
-        "الحقول": [dict(row) for row in field_rows],
+        "المزرعة": farm,
+        "الحقول": [field_irrigation_context(dict(row), farm) for row in field_rows],
         "التقارير الأخيرة": await get_report_archive({}),
         "ملاحظات المزارع المحفوظة": previous_notes,
         "تعليمات المزارع لهذا اليوم": await instructions_for_date(today, day_number),
     }
     system_prompt = (
         "أنت تساعد المزارع في فهم حالة المزرعة والري والصور التي يرسلها\n"
+        f"{IRRIGATION_RULES}"
         "لو طلب تقرير ري، اكتب توصية قصيرة باللهجة المصرية وابدأ بالإجراء المطلوب والكمية أو المدة لكل حقل\n"
         "لو اخترنا مضخة فلا تذكر خزاناً. لا تخمّن طريقة الري أو معدل الضخ أو ساعات التشغيل\n"
         "إذا طلب حفظ تقرير أو طلب تذكر عمل للغد احفظ تقرير اليوم بأداة الحفظ\n"
@@ -450,12 +478,44 @@ async def chat_with_orchestrator_agent(
             {"type": "text", "text": content},
             {"type": "image_url", "image_url": {"url": image}},
         ]
+        system_prompt += (
+            "لو الصورة فيها ملاحظة واضحة تؤثر على الري، احفظها بأداة save_image_observation. "
+            "انسبها للصورة واذكر الحقل فقط لو سمّاه المزارع. لا تسجل قياسات أو تشخيصات غير مؤكدة.\n"
+        )
+    observation_saved = False
+
+    async def save_image_observation(args: dict[str, Any]) -> dict[str, str]:
+        nonlocal observation_saved
+        observation = args.get("observation")
+        if not isinstance(observation, str) or not observation.strip():
+            return {"error": "اكتب ملاحظة واضحة من الصورة."}
+        if not observation_saved:
+            await remember_farmer_message(
+                f"ملاحظة تقديرية من صورة المزارع: {observation.strip()[:1000]}",
+                today, day_number, generation=generation,
+            )
+            observation_saved = True
+        return {"message": "تم حفظ ملاحظة الصورة للمراجعة عند حساب الري."}
+
+    image_tools = [{
+        "type": "function",
+        "function": {
+            "name": "save_image_observation",
+            "description": "حفظ وصف مرئي مختصر يفيد الري من الصورة الحالية.",
+            "parameters": {
+                "type": "object",
+                "properties": {"observation": {"type": "string", "maxLength": 1000}},
+                "required": ["observation"],
+            },
+        },
+    }] if image else []
+
     return await run_tool_agent(
         system_prompt=system_prompt,
         day_context=day_context,
         user_prompt=content,
         history=history,
-        tools=[REPORT_ARCHIVE_TOOL, FARMER_NOTES_TOOL, {"type": "function", "function": {
+        tools=[REPORT_ARCHIVE_TOOL, FARMER_NOTES_TOOL, *image_tools, {"type": "function", "function": {
             "name": "save_custom_report",
             "description": "حفظ تقرير طلبه المزارع اليوم وتعليماته للغد",
             "parameters": {
@@ -471,6 +531,7 @@ async def chat_with_orchestrator_agent(
             "get_report_archive": get_report_archive,
             "get_farmer_notes": get_farmer_notes,
             "save_custom_report": save_report,
+            **({"save_image_observation": save_image_observation} if image else {}),
         },
         max_rounds=6,
     )

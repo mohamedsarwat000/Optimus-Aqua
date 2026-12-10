@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, SecretStr
@@ -27,6 +28,7 @@ class FieldCreate(BaseModel):
     crop_type: str
     area: float
     specs: str = ""
+    planting_date: date | None = None
 
 
 class Field(FieldCreate):

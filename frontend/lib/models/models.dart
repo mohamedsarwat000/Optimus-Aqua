@@ -90,6 +90,7 @@ class FieldItem {
   final String cropType;
   final double area;
   final String specs;
+  final String? plantingDate;
 
   FieldItem({
     required this.id,
@@ -97,6 +98,7 @@ class FieldItem {
     required this.cropType,
     required this.area,
     required this.specs,
+    this.plantingDate,
   });
 
   factory FieldItem.fromJson(Map<String, dynamic> json) => FieldItem(
@@ -105,6 +107,7 @@ class FieldItem {
         cropType: json['crop_type'] ?? '',
         area: (json['area'] ?? 0).toDouble(),
         specs: json['specs'] ?? '',
+        plantingDate: json['planting_date'] as String?,
       );
 }
 

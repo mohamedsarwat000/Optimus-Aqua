@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'services/api_service.dart';
 import 'views/home_view.dart';
 import 'views/reports_view.dart';
 import 'views/simulation_view.dart';
@@ -39,11 +40,63 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+  int _historyRevision = 0;
+  bool _resetting = false;
+
+  Future<void> _confirmResetHistory() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('بدء من جديد'),
+        content: const Text(
+          'هنمسح كل التقارير القديمة ورسائل الشات المحفوظة. '
+          'إعدادات المزرعة والحقول هتفضل موجودة. المسح ما ينفعش ترجع فيه.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('امسح وابدأ من جديد'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => _resetting = true);
+    try {
+      await ApiService.resetHistory();
+      if (!mounted) return;
+      setState(() {
+        _historyRevision++;
+        _index = 2;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('السجل اتمسح. تقدر تبدأ محاكاة اليوم الأول.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر مسح السجل: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _resetting = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          TextButton.icon(
+            onPressed: _resetting ? null : _confirmResetHistory,
+            icon: const Icon(Icons.restart_alt),
+            label: const Text('بدء من جديد'),
+          ),
+        ],
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -71,7 +124,12 @@ class _MainShellState extends State<MainShell> {
       // IndexedStack يحافظ على حالة الشاشات (مثل محادثة الوكلاء في المحاكاة) عند التنقل
       body: IndexedStack(
         index: _index,
-        children: const [HomeView(), ReportsView(), SimulationView(), TriageView()],
+        children: [
+          HomeView(key: ValueKey(('home', _historyRevision))),
+          ReportsView(key: ValueKey(('reports', _historyRevision))),
+          SimulationView(key: ValueKey(('simulation', _historyRevision)), active: _index == 2),
+          const TriageView(),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
